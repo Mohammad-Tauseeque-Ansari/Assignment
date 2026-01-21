@@ -1,0 +1,95 @@
+<div class="container">
+  <header class="hero">
+    <h1>PDF to Structured Excel Extraction</h1>
+    <p class="subtitle">Upload a multi-page PDF to extract structured data using NanoNets OCR</p>
+  </header>
+
+  <div class="upload-section">
+    <div class="file-input-wrapper">
+      <label for="pdfFile" class="file-label">
+        <span class="file-icon">📄</span>
+        <span class="file-text">{{ selectedFile ? selectedFile.name : 'Choose PDF File' }}</span>
+      </label>
+      <input 
+        type="file" 
+        id="pdfFile"
+        accept="application/pdf" 
+        (change)="onFileChange($event)"
+        [disabled]="loading || processing"
+      />
+    </div>
+
+    <div class="file-meta" *ngIf="selectedFile">
+      <span class="meta-dot"></span>
+      <span class="meta-label">Selected file</span>
+      <span class="meta-name">{{ selectedFile.name }}</span>
+    </div>
+
+    <div class="button-group">
+      <button 
+        class="btn btn-primary" 
+        (click)="uploadAndExtract()"
+        [disabled]="!selectedFile || loading || processing">
+        <span class="inline-loader" *ngIf="processing"></span>
+        <span *ngIf="!loading && !processing">🚀 Extract Data</span>
+        <span *ngIf="loading || processing">Processing...</span>
+      </button>
+
+      <button 
+        class="btn btn-secondary" 
+        (click)="downloadExcel()"
+        [disabled]="!uploadSuccess || !recordId || loading || processing">
+        📥 Download Excel
+      </button>
+
+      <button 
+        class="btn btn-reset" 
+        (click)="reset()"
+        [disabled]="loading || processing">
+        🔄 Reset
+      </button>
+    </div>
+  </div>
+
+  <div class="progress-steps" *ngIf="processing || uploadSuccess">
+    <div 
+      class="step" 
+      *ngFor="let label of progressLabels; let i = index"
+      [class.done]="getStepState(i) === 'done'"
+      [class.active]="getStepState(i) === 'active'">
+      <div class="step-marker"></div>
+      <div class="step-label">{{ label }}</div>
+    </div>
+  </div>
+
+  <!-- Processing Status -->
+  <div *ngIf="processing" class="status-box processing">
+    <div class="spinner"></div>
+    <p>{{ extractionStatus || 'Processing...' }}</p>
+  </div>
+
+  <!-- Success Status -->
+  <div *ngIf="uploadSuccess && !processing" class="status-box success">
+    <p>✅ {{ extractionStatus }}</p>
+    <p *ngIf="successMessage" class="info-text">{{ successMessage }}</p>
+    <p *ngIf="pagesProcessed > 0" class="info-text">
+      Pages processed: {{ pagesProcessed }} | Record ID: {{ recordId }}
+    </p>
+  </div>
+
+  <!-- Error Status -->
+  <div *ngIf="errorMessage" class="status-box error">
+    <p>❌ {{ errorMessage }}</p>
+  </div>
+
+  <!-- Instructions -->
+  <div class="instructions">
+    <h3>How to use:</h3>
+    <ol>
+      <li>Click "Choose PDF File" and select a PDF document</li>
+      <li>Click "Extract Data" to process the PDF</li>
+      <li>Wait for processing to complete (converts PDF to images, extracts data with NanoNets OCR)</li>
+      <li>Click "Download Excel" to get the structured Excel file</li>
+    </ol>
+  </div>
+</div>
