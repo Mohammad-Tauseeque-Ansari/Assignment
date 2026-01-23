@@ -1,105 +1,364 @@
-## PDF → OCR → Database → Excel
+# PDF → OCR → Database → Excel
 
-Production-ready multi-record extraction: Angular frontend, Express backend, MongoDB storage, NanoNets OCR, and Excel export. Each PDF page can contain many voter cards; every detected row is persisted and exported.
+Production‑ready multi‑record extraction system using Angular frontend, Express backend, MongoDB storage, NanoNets OCR, and Excel export.
 
-### Tech Stack
-- Angular 16, RxJS, minimal CSS (no UI frameworks)
-- Node.js + Express, pdf-poppler, Axios + FormData, NanoNets OCR
-- MongoDB + Mongoose
-- ExcelJS for spreadsheet generation
+Each PDF page can contain multiple voter records. Every detected row is normalized, stored in MongoDB, and exported into a structured Excel file.
 
-### Key Behaviors
-- Sequential OCR per page (no parallel fan-out)
-- Timeout retries (2) for NanoNets
-- Graceful per-page failure; continue remaining pages
-- Table parsing → row objects; supports label + table models
-- Dynamic Excel headers; one row per person; nested fields flattened
+---
 
-## Setup
-1) Prerequisites  
-- Node 16+, MongoDB, NanoNets API key + model ID  
-- Poppler installed and on PATH (`pdftoppm` should work)
+## Tech Stack
 
-2) Backend
+**Frontend**
+
+* Angular 16
+* RxJS
+* Minimal CSS (no UI frameworks)
+
+**Backend**
+
+* Node.js + Express
+* pdf-poppler (PDF → Image)
+* Axios + FormData
+* NanoNets OCR API
+
+**Database & Export**
+
+* MongoDB + Mongoose
+* ExcelJS
+
+---
+
+## System Flow (High Level)
+
 ```
+Angular UI
+   |
+POST /upload (PDF)
+   |
+Node.js Backend
+   |
+PDF → Images (Poppler)
+   |
+OCR (NanoNets)
+   |
+Normalize + Deduplicate
+   |
+MongoDB
+   |
+Generate Excel
+   |
+GET /download/:recordId
+```
+
+---
+
+## Key Behaviors
+
+* Sequential OCR processing (page by page)
+* OCR retry on timeout (2 retries)
+* Per‑page failure handling (continues remaining pages)
+* Supports both label fields and table‑based OCR models
+* Fixed Excel schema + flattened raw fields
+* One row per person
+
+---
+
+## System Requirements
+
+* Node.js 16 or higher
+* MongoDB running locally or remotely
+* NanoNets API key and Model ID
+* Poppler installed (`pdftoppm` available in PATH)
+* Internet connection (for OCR API)
+* Recommended: 4GB+ RAM
+
+---
+
+## Installation (Step by Step)
+
+### 1. Clone repository
+
+```bash
+git clone <repository-url>
+cd project-folder
+```
+
+---
+
+### 2. Backend Setup
+
+```bash
 cd backend
 npm install
-cp .env.example .env   # then fill values
-npm start              # http://localhost:5000
+cp .env.example .env
+npm start
 ```
 
-3) Frontend
+Backend will run at:
+
 ```
+http://localhost:5000
+```
+
+---
+
+### 3. Frontend Setup
+
+```bash
 cd frontendd
 npm install
-ng serve             # http://localhost:4200
+ng serve
 ```
 
-### Environment (.env in backend)
-| Variable | Description |
-| --- | --- |
-| `MONGODB_URI` | Mongo connection string |
-| `NANONETS_API_KEY` | NanoNets API key |
-| `NANONETS_MODEL_ID` | NanoNets model ID (required) |
-| `PORT` | Optional, default 5000 |
+Frontend will run at:
+
+```
+http://localhost:4200
+```
+
+---
+
+## Poppler Installation (Required)
+
+### Windows
+
+1. Download from:
+   [https://github.com/oschwartz10612/poppler-windows/releases](https://github.com/oschwartz10612/poppler-windows/releases)
+2. Extract to:
+   `C:\poppler`
+3. Add to system PATH:
+   `C:\poppler\Library\bin`
+4. Restart terminal
+5. Verify:
+
+```bash
+pdftoppm -h
+```
+
+---
+
+### Linux (Ubuntu / Debian)
+
+```bash
+sudo apt update
+sudo apt install poppler-utils
+```
+
+---
+
+### macOS
+
+```bash
+brew install poppler
+```
+
+---
+
+## Environment Variables (.env)
+
+Create `.env` file inside `backend/` folder:
+
+```env
+MONGODB_URI=mongodb://localhost:27017/pdf-extraction
+NANONETS_API_KEY=your_api_key_here
+NANONETS_MODEL_ID=your_model_id_here
+PORT=5000
+```
+
+---
 
 ## Folder Structure
+
 ```
 backend/
   src/
-    config/database.js
-    index.js
+    config/
+      database.js
+    constants/
+      column.js
     models/
-      Record.js
-      Session.js
+      ExtractedData.js
     services/
-      pdf.service.js
-      ocr.service.js
       excel.service.js
+      ocr.service.js
+      pdf.service.js
+    index.js
+
 frontendd/
   src/app/
-    app.component.{ts,html,css}
+    app.component.css
+    app.component.html
+    app.component.ts
 ```
 
-## Backend Flow
-1. Upload PDF → saved to `uploads/`
-2. Convert to page images (`pdf-poppler`)
-3. For each page (sequential):
-   - Send image to NanoNets with retry on timeout (2 retries)
-   - Parse full `prediction` array; table cells → row objects
-   - Build records with voterId/cardNumber, name, age, gender, houseNumber + `rawFields`
-   - Persist each record (sessionId, pageNumber, recordIndex) in MongoDB
-4. Generate Excel: stable columns = metadata + dynamic headers from flattened `rawFields`
-5. Respond with sessionId + Excel filename
+---
 
-Models  
-- `Session`: sessionId, originalFileName, pageCount, status, excelFileName, error  
-- `Record`: sessionId, pageNumber, recordIndex, voterId, name, age, gender, houseNumber, rawFields, createdAt
+## Backend Processing Flow
 
-## API
-- `POST /upload` (multipart `file`): processes PDF, returns `{recordId, sessionId, pagesProcessed, recordsCount, extractionResults[], excelFile}`
-- `GET /download/:recordId`: download generated Excel
-- `GET /download`: latest Excel (fallback)
-- `GET /health`: service + Mongo status
+1. PDF uploaded → saved in `uploads/`
+2. Convert PDF to images using Poppler → images saved in images/<sessionId>/
+3. For each page:
 
-## Frontend UX
-- Centered card with drag & drop upload
-- File name preview; prevents multiple uploads while processing
-- Progress steps: Uploading → Converting → Extracting → Generating Excel
-- Loader + disable buttons during processing; download disabled until ready
-- Success and error alerts; reset button
+   * Send image to NanoNets OCR
+   * Parse prediction JSON
+   * Extract table rows + label fields
+   * Normalize to fixed schema
+   * Deduplicate by voter/card number
+   * Save to MongoDB
+4. Generate Excel file using ExcelJS
+5. Save file in `outputs/`
+6. Respond with sessionId / recordId
 
-## Excel Output
-- One row per person/record
-- Columns: `sessionId, pageNumber, recordIndex, voterId, name, age, gender, houseNumber` + dynamic columns from flattened `rawFields` (stable alphabetical order)
+---
 
-## Limitations
-- Requires Poppler binary on PATH
-- OCR quality depends on NanoNets model and input clarity
-- If zero records are extracted, request fails with clear error
+## Database Models
+
+### Session
+
+* sessionId
+* originalFileName
+* pageCount
+* status
+* excelFileName
+* error
+
+### Record
+
+* sessionId
+* pageNumber
+* recordIndex
+* voterId / cardNumber
+* name
+* age
+* gender
+* houseNumber
+* rawFields
+* createdAt
+
+Database name:
+  pdf-extraction
+
+Collection name:
+  extracteddatas
+---
+
+## API Endpoints
+
+### Upload PDF
+
+```
+POST /upload
+Content-Type: multipart/form-data
+Field: file
+```
+
+Response example:
+
+```json
+{
+  "recordId": "uuid",
+  "pagesProcessed": 5,
+  "recordsCount": 120,
+  "excelFile": "extracted_uuid.xlsx"
+}
+```
+
+---
+
+### Download Excel
+
+```
+GET /download/:recordId
+```
+
+---
+
+### Health Check
+
+```
+GET /health
+```
+
+---
+
+## Excel Output Format
+
+* One row per person
+* Fixed columns:
+
+```
+sessionId
+pageNumber
+recordIndex
+voterId
+name
+age
+gender
+houseNumber
+```
+
+* Additional columns auto-generated from flattened `rawFields`
+* Stable column ordering
+
+---
+
+## Performance Notes
+
+* Processing time increases linearly with number of pages
+* OCR API response time is the main bottleneck
+* Large PDFs (10+ pages) may take several minutes
+
+---
+
+## Known Limitations
+
+* Requires Poppler installed locally
+* OCR accuracy depends on NanoNets model training
+* Sequential OCR (no parallel processing)
+* Internet required for OCR
+
+---
 
 ## Troubleshooting
-- Poppler missing: ensure `pdftoppm -h` works
-- OCR errors: confirm `NANONETS_API_KEY` and `NANONETS_MODEL_ID`
-- DB errors: verify `MONGODB_URI` and Mongo service
-- Excel missing: check backend logs and `outputs/` folder
+
+### Poppler not found
+
+```bash
+pdftoppm -h
+```
+
+If not working, check PATH.
+
+---
+
+### OCR errors
+
+* Verify API key
+* Verify model ID
+* Check internet connection
+
+---
+
+### Database connection error
+
+* Ensure MongoDB service is running
+* Verify `MONGODB_URI`
+
+---
+
+### Excel file missing
+
+* Check `outputs/` folder
+* Check backend logs
+
+---
+
+## Manager Level Summary
+
+Users upload a PDF file from the Angular UI. The backend converts it into images, extracts structured data using OCR, stores the records in MongoDB, generates an Excel report, and provides it for download through a REST API.
+
+---
+
+## License
+
+Internal project – for evaluation and testing purposes.
